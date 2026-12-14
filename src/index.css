@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  --color-ink: #0f0f10;
+  --color-ink-soft: #2a2a2c;
+  --color-muted: #6f6a64;
+  --color-subtle: #a39d96;
+  --color-line: #e8e3dc;
+  --color-line-strong: #d6cfc6;
+  --color-canvas: #f7f5f2;
+  --color-surface: #ffffff;
+
+  --color-brand: #c8102e;
+  --color-brand-hover: #a80d26;
+  --color-brand-soft: #fbeef0;
+  --color-brand-ring: #f4c4cc;
+
+  --color-paid: #1f7a4d;
+  --color-paid-soft: #e9f5ee;
+  --color-partial: #9a6a00;
+  --color-partial-soft: #fbf3dc;
+  --color-due: #c8102e;
+  --color-due-soft: #fbeef0;
+
+  --shadow-card: 0 1px 2px rgb(15 15 16 / 0.04), 0 1px 1px rgb(15 15 16 / 0.03);
+  --shadow-pop: 0 18px 40px -12px rgb(15 15 16 / 0.22);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: var(--color-brand-ring);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll-thin {
+    scrollbar-width: thin;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hc-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #efebe6 0%, #f8f6f3 50%, #efebe6 100%);
+  background-size: 800px 100%;
+  animation: hc-shimmer 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+}
