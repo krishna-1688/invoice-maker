@@ -33,8 +33,8 @@ function formatSize(bytes) {
 /** Shows how much of the free database plan is used, and warns well before it fills up. */
 function StorageUsage({ usage }) {
   if (!usage) return null;
-  const share = Math.min(1, usage.usedBytes / usage.stopBytes);
-  const nearlyFull = share >= 0.8;
+  const share = Math.min(1, usage.usedBytes / usage.limitBytes);
+  const nearlyFull = usage.usedBytes >= usage.stopBytes * 0.8;
   return (
     <div className="mt-4">
       <div className="flex items-baseline justify-between text-[13px]">
