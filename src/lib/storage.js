@@ -90,6 +90,7 @@ function normalize(db) {
     customers: Array.isArray(db?.customers) ? db.customers : [],
     invoices: Array.isArray(db?.invoices) ? db.invoices : [],
     settings: { ...DEFAULT_SETTINGS, ...(db?.settings || {}) },
+    storage: db?.storage && typeof db.storage.usedBytes === "number" ? db.storage : null,
   };
 }
 

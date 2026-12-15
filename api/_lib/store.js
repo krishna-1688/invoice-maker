@@ -24,6 +24,13 @@ const SCHEMA = [
 
 export class BadRequest extends Error {}
 
+/** One customer, product or invoice is a few KB; anything this big is a mistake, not data. */
+export const RECORD_LIMIT_BYTES = 256 * 1024;
+
+function tooBig(record) {
+  return Buffer.byteLength(JSON.stringify(record), "utf8") > RECORD_LIMIT_BYTES;
+}
+
 const schemaReady = new WeakMap();
 
 /** Creates the tables the first time a server instance talks to the database. */
@@ -46,6 +53,7 @@ function checkCollection(collection) {
 function checkRecord(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) throw new BadRequest("Record must be an object.");
   if (typeof record.id !== "string" || !record.id) throw new BadRequest("Record needs an id.");
+  if (tooBig(record)) throw new BadRequest("This entry is too large to save.");
   return record;
 }
 
@@ -55,6 +63,7 @@ function cleanList(list) {
   const byId = new Map();
   for (const item of list) {
     if (item && typeof item === "object" && !Array.isArray(item) && typeof item.id === "string" && item.id) {
+      if (tooBig(item)) throw new BadRequest(`The entry "${item.id}" is too large to save.`);
       byId.set(item.id, item);
     }
   }
@@ -63,6 +72,20 @@ function cleanList(list) {
 
 function cleanSettings(settings) {
   return settings && typeof settings === "object" && !Array.isArray(settings) ? settings : null;
+}
+
+/**
+ * How much space the saved entries take, in bytes (stored size of every row,
+ * compressed as Postgres keeps it). Unlike the database file size, this goes
+ * down as soon as entries are deleted, and Postgres reuses the freed space.
+ */
+export async function storageUsed(db) {
+  await ensureSchema(db);
+  const parts = [...COLLECTIONS, "settings"].map(
+    (name) => `(select coalesce(sum(pg_column_size(t.*)), 0) from ${name} t)`
+  );
+  const rows = await db.query(`select (${parts.join(" + ")})::bigint as bytes`);
+  return Number(rows[0]?.bytes ?? 0);
 }
 
 const orderBy = "order by coalesce(data->>'createdAt', ''), id";

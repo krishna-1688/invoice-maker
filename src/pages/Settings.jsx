@@ -10,7 +10,7 @@ import { validateSettings, hasErrors } from "../lib/validation";
 import { storage, passcode } from "../lib/storage";
 
 export default function Settings() {
-  const { settings, status, saveSettings, reload, products, customers, invoices } = useStore();
+  const { settings, status, saveSettings, reload, products, customers, invoices, storage: usage } = useStore();
   if (status === "loading" || !settings) return <PageSkeleton />;
   return (
     <SettingsForm
@@ -19,11 +19,47 @@ export default function Settings() {
       onSave={saveSettings}
       reload={reload}
       data={{ products, customers, invoices, settings }}
+      usage={usage}
     />
   );
 }
 
-function SettingsForm({ initial, onSave, reload, data }) {
+function formatSize(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Shows how much of the free database plan is used, and warns well before it fills up. */
+function StorageUsage({ usage }) {
+  if (!usage) return null;
+  const share = Math.min(1, usage.usedBytes / usage.stopBytes);
+  const nearlyFull = share >= 0.8;
+  return (
+    <div className="mt-4">
+      <div className="flex items-baseline justify-between text-[13px]">
+        <span className="text-muted">Database space</span>
+        <span className="text-ink">
+          {formatSize(usage.usedBytes)} of {formatSize(usage.limitBytes)}
+        </span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+        <div
+          className={`h-full rounded-full ${nearlyFull ? "bg-brand" : "bg-ink"}`}
+          style={{ width: `${Math.max(1, share * 100)}%` }}
+        />
+      </div>
+      {nearlyFull ? (
+        <p className="mt-2 text-[13px] leading-relaxed text-brand">
+          Your database is nearly full. New invoices stop saving at {formatSize(usage.stopBytes)}. Download a backup, then
+          delete old invoices to make room.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SettingsForm({ initial, onSave, reload, data, usage }) {
   const toast = useToast();
   const fileRef = useRef(null);
   const [form, setForm] = useState({
@@ -188,6 +224,7 @@ function SettingsForm({ initial, onSave, reload, data }) {
               Your data is saved in your online database and shows on every device where you enter the passcode. Download
               a backup now and then to keep your own copy.
             </p>
+            <StorageUsage usage={usage} />
             <Button variant="secondary" className="mt-5 w-full" onClick={exportBackup}>
               <DownloadIcon className="h-4 w-4" />
               Download backup
