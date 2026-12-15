@@ -7,22 +7,30 @@ import { Button } from "./Button";
 export function Modal({ open, onClose, title, description, children, footer, size = "md" }) {
   const titleId = useId();
   const panelRef = useRef(null);
+  // Pages pass a new onClose function on every render (every keystroke). Keep the
+  // latest one in a ref so the setup below runs only when the dialog opens or
+  // closes; re-running it moved focus away from the field being typed in, which
+  // closed the phone keyboard after each letter.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
     const previous = document.activeElement;
     const onKey = (event) => {
-      if (event.key === "Escape") onClose?.();
+      if (event.key === "Escape") onCloseRef.current?.();
     };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
-    panelRef.current?.focus();
+    if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
       previous?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
