@@ -18,7 +18,7 @@ export function ShareActions({ invoice, settings, compact = false, className = "
   const [busy, setBusy] = useState(null);
   // How the picture was got ready for the customer's chat: "copied" | "downloaded" | null (dialog closed)
   const [direct, setDirect] = useState(null);
-  const chatUrl = customerWhatsAppUrl(invoice, settings);
+  const chatUrl = customerWhatsAppUrl(invoice);
   const customerName = invoice.customer?.name || "the customer";
 
   async function run(kind, action) {
@@ -201,7 +201,7 @@ function SendToCustomerDialog({ open, onClose, mode, url, name, phone }) {
       }
     >
       <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted">
-        <li>Tap Open WhatsApp chat. The message is already typed in.</li>
+        <li>Tap Open WhatsApp chat.</li>
         {copied ? (
           <li>
             In the chat, press and hold the message box and tap <span className="font-medium text-ink">Paste</span> to add
