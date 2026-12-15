@@ -56,14 +56,14 @@ export async function shareInvoiceOnWhatsApp(invoice, settings, format = "image"
 }
 
 /**
- * Link that opens a WhatsApp chat with the invoice's customer, with the message
- * filled in. Works for numbers that are not saved as contacts. Returns "" when the
- * invoice has no customer phone number.
+ * Link that opens a WhatsApp chat with the invoice's customer. The message box is
+ * left empty so only the invoice picture goes in. Works for numbers that are not
+ * saved as contacts. Returns "" when the invoice has no customer phone number.
  */
-export function customerWhatsAppUrl(invoice, settings) {
+export function customerWhatsAppUrl(invoice) {
   const number = toWhatsAppNumber(invoice.customer?.phone);
   if (!number) return "";
-  return `https://wa.me/${number}?text=${encodeURIComponent(buildWhatsAppMessage(invoice, settings))}`;
+  return `https://wa.me/${number}`;
 }
 
 function canCopyImages() {
