@@ -1,4 +1,5 @@
 import { invoicePdfBlob, downloadBlob, invoiceFileName } from "./pdf";
+import { invoiceImageBlob } from "./invoiceImage";
 import { summarizeInvoice } from "./invoice";
 import { formatDate, formatMoney, toWhatsAppNumber } from "./format";
 
@@ -20,19 +21,22 @@ export function buildWhatsAppMessage(invoice, settings) {
 }
 
 /**
- * Shares the invoice PDF through WhatsApp.
+ * Shares the invoice through WhatsApp, as a picture (default) or as a PDF.
  *
  * - On phones and browsers that support file sharing, the native share sheet opens
- *   with the PDF attached, so the user just picks WhatsApp and the customer.
- * - Elsewhere (desktop), the PDF is downloaded and a WhatsApp chat opens with the
+ *   with the file attached, so the user just picks WhatsApp and the customer.
+ * - Elsewhere (desktop), the file is downloaded and a WhatsApp chat opens with the
  *   message filled in. The user attaches the downloaded file.
  *
  * Returns "shared" | "cancelled" | "opened".
  */
-export async function shareInvoiceOnWhatsApp(invoice, settings) {
+export async function shareInvoiceOnWhatsApp(invoice, settings, format = "image") {
   const text = buildWhatsAppMessage(invoice, settings);
-  const blob = await invoicePdfBlob(invoice, settings);
-  const file = new File([blob], invoiceFileName(invoice), { type: "application/pdf" });
+  const isImage = format === "image";
+  const blob = isImage ? await invoiceImageBlob(invoice, settings) : await invoicePdfBlob(invoice, settings);
+  const file = new File([blob], invoiceFileName(invoice, isImage ? "png" : "pdf"), {
+    type: isImage ? "image/png" : "application/pdf",
+  });
 
   if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {

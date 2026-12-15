@@ -85,6 +85,19 @@ export const DownloadIcon = (p) => (
     <path d="M12 4v11m-5-5 5 5 5-5M4 20h16" />
   </Svg>
 );
+export const ImageIcon = (p) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m20.5 16-5-5-8.5 8.5" />
+  </Svg>
+);
+export const FileIcon = (p) => (
+  <Svg {...p}>
+    <path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z" />
+    <path d="M14 3.5v5h5M9 13h6M9 16.5h4" />
+  </Svg>
+);
 export const ShareIcon = (p) => (
   <Svg {...p}>
     <circle cx="18" cy="5" r="2.5" />

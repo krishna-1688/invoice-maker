@@ -216,7 +216,15 @@ export async function buildInvoicePdf(invoice, settings) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
   await registerFonts(doc);
+  drawInvoice(doc, invoice, settings);
+  return doc;
+}
 
+/**
+ * Draws the whole invoice onto `doc`. `doc` is a jsPDF document for the PDF, or
+ * the canvas stand-in from invoiceImage.js for the picture, so both always match.
+ */
+export function drawInvoice(doc, invoice, settings) {
   doc.setProperties({
     title: `Invoice ${invoice.number}`,
     subject: "Invoice",
@@ -231,9 +239,10 @@ export async function buildInvoicePdf(invoice, settings) {
   y = drawTableHeader(doc, y + 4);
 
   invoice.items.forEach((item, index) => {
-    const nameLines = doc.splitTextToSize(item.name || "—", COL.qtyCenter - 14 - 10);
-    doc.setFont(FONT, "normal");
+    // Measure with the font the name is drawn in (bold, 10pt), so long names wrap before the QTY column.
+    doc.setFont(FONT, "bold");
     doc.setFontSize(10);
+    const nameLines = doc.splitTextToSize(item.name || "—", COL.qtyCenter - 14 - 10);
     const height = Math.max(11, nameLines.length * 4.8 + 6);
 
     if (y + height > TABLE_BOTTOM) {
@@ -316,8 +325,6 @@ export async function buildInvoicePdf(invoice, settings) {
     doc.setPage(page);
     drawFooter(doc, settings, page, pageCount);
   }
-
-  return doc;
 }
 
 /** Returns the invoice PDF as a Blob (used for WhatsApp / Web Share). */
@@ -326,10 +333,10 @@ export async function invoicePdfBlob(invoice, settings) {
   return doc.output("blob");
 }
 
-/** Filename used for downloads and shares, e.g. HC-2026-0001.pdf */
-export function invoiceFileName(invoice) {
+/** Filename used for downloads and shares, e.g. HC-2026-0001.pdf or HC-2026-0001.png */
+export function invoiceFileName(invoice, extension = "pdf") {
   const safe = String(invoice.number || "invoice").replace(/[^\w-]+/g, "-");
-  return `${safe}.pdf`;
+  return `${safe}.${extension}`;
 }
 
 /** Saves a Blob to the user's downloads folder. */

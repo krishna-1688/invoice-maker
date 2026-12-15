@@ -174,7 +174,7 @@ function InvoiceView({ invoice }) {
 
           <Card className="p-5 sm:p-6">
             <h2 className="font-display text-lg text-ink">Share</h2>
-            <p className="mt-1 text-[13px] text-muted">Send the PDF to {invoice.customer?.name || "the customer"}.</p>
+            <p className="mt-1 text-[13px] text-muted">Send the invoice to {invoice.customer?.name || "the customer"} as a picture.</p>
             <ShareActions invoice={invoice} settings={settings} className="mt-5" />
             {invoice.customer?.phone ? (
               <p className="mt-3 text-[12.5px] text-subtle">WhatsApp will open for {invoice.customer.phone}.</p>
