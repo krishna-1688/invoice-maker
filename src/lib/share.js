@@ -54,3 +54,60 @@ export async function shareInvoiceOnWhatsApp(invoice, settings, format = "image"
   window.open(`${base}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   return "opened";
 }
+
+/**
+ * Link that opens a WhatsApp chat with the invoice's customer, with the message
+ * filled in. Works for numbers that are not saved as contacts. Returns "" when the
+ * invoice has no customer phone number.
+ */
+export function customerWhatsAppUrl(invoice, settings) {
+  const number = toWhatsAppNumber(invoice.customer?.phone);
+  if (!number) return "";
+  return `https://wa.me/${number}?text=${encodeURIComponent(buildWhatsAppMessage(invoice, settings))}`;
+}
+
+function canCopyImages() {
+  return (
+    typeof navigator !== "undefined" &&
+    !!navigator.clipboard?.write &&
+    typeof window !== "undefined" &&
+    typeof window.ClipboardItem === "function" &&
+    (typeof window.ClipboardItem.supports !== "function" || window.ClipboardItem.supports("image/png"))
+  );
+}
+
+/**
+ * Gets the invoice picture ready to send to the customer's own WhatsApp chat.
+ *
+ * WhatsApp has no free way for a web app to attach a file to a chat with a chosen
+ * number: wa.me links open the right chat but carry only text, and the share sheet
+ * attaches the file but makes the user pick the contact. So the picture is copied
+ * to the clipboard, to paste into the chat that the wa.me link opens. Where copying
+ * pictures isn't allowed, the picture is downloaded instead, to attach by hand.
+ *
+ * Call this straight from a tap: Safari only allows the copy while the tap is fresh,
+ * which is why the picture is handed to the clipboard as a promise.
+ *
+ * Returns "copied" | "downloaded".
+ */
+export async function prepareInvoiceImageForChat(invoice, settings) {
+  const blobPromise = invoiceImageBlob(invoice, settings);
+  if (canCopyImages()) {
+    try {
+      await navigator.clipboard.write([new window.ClipboardItem({ "image/png": blobPromise })]);
+      return "copied";
+    } catch {
+      // Some browsers only take a finished picture; try once more with it.
+      try {
+        const blob = await blobPromise;
+        await navigator.clipboard.write([new window.ClipboardItem({ "image/png": blob })]);
+        return "copied";
+      } catch {
+        // Fall back to downloading below.
+      }
+    }
+  }
+  const blob = await blobPromise;
+  downloadBlob(blob, invoiceFileName(invoice, "png"));
+  return "downloaded";
+}
