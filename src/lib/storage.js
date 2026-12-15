@@ -1,13 +1,19 @@
 /**
  * Data access layer.
  *
- * Every method is async so the UI never depends on how data is stored. Today it
- * persists to localStorage. To move to Supabase later, re-implement these same
- * functions with supabase-js calls and the rest of the app will not change.
+ * Every method is async so the UI never depends on how data is stored. Data
+ * lives in a Neon Postgres database behind the /api/db function, so it is the
+ * same on every device. The database password stays on the server; the browser
+ * only sends the shop passcode.
+ *
+ * Data saved in this browser before the database existed is copied up once,
+ * the first time the app loads, and the browser copy is left in place.
  */
 
-const STORAGE_KEY = "honeycakes.invoice.v1";
-const SIMULATED_LATENCY_MS = 0;
+const LOCAL_KEY = "honeycakes.invoice.v1";
+const IMPORTED_KEY = "honeycakes.invoice.v1.copiedToDatabase";
+const PASSCODE_KEY = "honeycakes.passcode";
+const API_URL = "/api/db";
 
 export const DEFAULT_SETTINGS = {
   businessName: "Honey Cakes",
@@ -19,102 +25,148 @@ export const DEFAULT_SETTINGS = {
   footerNote: "Thank you for your business!",
 };
 
-const EMPTY_DB = {
-  version: 1,
-  products: [],
-  customers: [],
-  invoices: [],
-  settings: DEFAULT_SETTINGS,
+/** An error with a code the UI can act on: "passcode" | "not_configured" | "offline" | "server" | ... */
+export class StorageError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.name = "StorageError";
+    this.code = code;
+  }
+}
+
+function safeGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSet(key, value) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    /* private mode or full storage: the app still works, it just asks again */
+  }
+}
+
+export const passcode = {
+  get: () => safeGet(PASSCODE_KEY) || "",
+  set: (value) => safeSet(PASSCODE_KEY, value),
+  clear: () => safeSet(PASSCODE_KEY, null),
 };
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function readRaw() {
+async function call(method, body) {
+  let response;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(EMPTY_DB);
+    response = await fetch(API_URL, {
+      method,
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-App-Passcode": passcode.get() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new StorageError("You seem to be offline. Check your internet connection and try again.", "offline");
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    /* non-JSON error page */
+  }
+
+  if (!response.ok) {
+    const code = response.status === 401 ? "passcode" : payload?.error || "server";
+    throw new StorageError(payload?.message || "Could not reach the database. Please try again.", code);
+  }
+  return payload;
+}
+
+function normalize(db) {
+  return {
+    products: Array.isArray(db?.products) ? db.products : [],
+    customers: Array.isArray(db?.customers) ? db.customers : [],
+    invoices: Array.isArray(db?.invoices) ? db.invoices : [],
+    settings: { ...DEFAULT_SETTINGS, ...(db?.settings || {}) },
+    storage: db?.storage && typeof db.storage.usedBytes === "number" ? db.storage : null,
+  };
+}
+
+/** Reads what the old version of the app saved in this browser, if anything. */
+export function readBrowserData() {
+  const raw = safeGet(LOCAL_KEY);
+  if (!raw) return null;
+  try {
     const parsed = JSON.parse(raw);
-    return {
-      ...structuredClone(EMPTY_DB),
-      ...parsed,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
-    };
-  } catch (error) {
-    // Corrupted data should never crash the app. Keep a backup and start fresh.
-    console.error("Could not read saved data, starting fresh.", error);
-    try {
-      window.localStorage.setItem(`${STORAGE_KEY}.backup-${Date.now()}`, window.localStorage.getItem(STORAGE_KEY));
-    } catch {
-      /* ignore quota errors while backing up */
-    }
-    return structuredClone(EMPTY_DB);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
-function writeRaw(db) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-  } catch (error) {
-    console.error("Saving failed", error);
-    throw new Error("Could not save. Your browser storage may be full.");
-  }
+function hasRecords(data) {
+  return ["products", "customers", "invoices"].some((key) => Array.isArray(data?.[key]) && data[key].length > 0);
 }
 
-async function withLatency(fn) {
-  if (SIMULATED_LATENCY_MS) await delay(SIMULATED_LATENCY_MS);
-  return fn();
+/** Copies this browser's old data into the database once. Safe to repeat. */
+async function copyBrowserDataOnce() {
+  if (safeGet(IMPORTED_KEY)) return;
+  const local = readBrowserData();
+  if (local && (hasRecords(local) || local.settings)) {
+    await call("POST", {
+      action: "importLocal",
+      data: {
+        products: local.products || [],
+        customers: local.customers || [],
+        invoices: local.invoices || [],
+        settings: local.settings || null,
+      },
+    });
+  }
+  safeSet(IMPORTED_KEY, new Date().toISOString());
 }
 
 export const storage = {
   /** Loads the whole database. */
-  load() {
-    return withLatency(() => readRaw());
+  async load() {
+    await copyBrowserDataOnce();
+    return normalize(await call("GET"));
   },
 
   /** Inserts or updates one record in a collection ("products" | "customers" | "invoices"). */
-  upsert(collection, record) {
-    return withLatency(() => {
-      const db = readRaw();
-      const index = db[collection].findIndex((item) => item.id === record.id);
-      if (index >= 0) db[collection][index] = record;
-      else db[collection].push(record);
-      writeRaw(db);
-      return record;
-    });
+  async upsert(collection, record) {
+    const { record: saved } = await call("POST", { action: "upsert", collection, record });
+    return saved;
   },
 
   /** Removes one record from a collection by id. */
-  remove(collection, id) {
-    return withLatency(() => {
-      const db = readRaw();
-      db[collection] = db[collection].filter((item) => item.id !== id);
-      writeRaw(db);
-      return id;
-    });
+  async remove(collection, id) {
+    await call("POST", { action: "remove", collection, id });
+    return id;
   },
 
   /** Replaces the whole database (used by backup restore). Input must already be validated. */
-  replaceAll(data) {
-    return withLatency(() => {
-      const db = {
-        ...structuredClone(EMPTY_DB),
+  async replaceAll(data) {
+    const db = await call("POST", {
+      action: "replaceAll",
+      data: {
         products: Array.isArray(data.products) ? data.products : [],
         customers: Array.isArray(data.customers) ? data.customers : [],
         invoices: Array.isArray(data.invoices) ? data.invoices : [],
         settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) },
-      };
-      writeRaw(db);
-      return db;
+      },
     });
+    return normalize(db);
   },
 
   /** Replaces the business settings. */
-  saveSettings(settings) {
-    return withLatency(() => {
-      const db = readRaw();
-      db.settings = { ...DEFAULT_SETTINGS, ...settings };
-      writeRaw(db);
-      return db.settings;
+  async saveSettings(settings) {
+    const { settings: saved } = await call("POST", {
+      action: "saveSettings",
+      settings: { ...DEFAULT_SETTINGS, ...settings },
     });
+    return { ...DEFAULT_SETTINGS, ...saved };
   },
 };

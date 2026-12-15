@@ -7,15 +7,59 @@ import { Input, Textarea } from "../components/ui/Field";
 import { ConfirmDialog } from "../components/ui/Modal";
 import { DownloadIcon } from "../components/ui/icons";
 import { validateSettings, hasErrors } from "../lib/validation";
-import { storage } from "../lib/storage";
+import { storage, passcode } from "../lib/storage";
 
 export default function Settings() {
-  const { settings, status, saveSettings, reload } = useStore();
+  const { settings, status, saveSettings, reload, products, customers, invoices, storage: usage } = useStore();
   if (status === "loading" || !settings) return <PageSkeleton />;
-  return <SettingsForm key="settings" initial={settings} onSave={saveSettings} reload={reload} />;
+  return (
+    <SettingsForm
+      key="settings"
+      initial={settings}
+      onSave={saveSettings}
+      reload={reload}
+      data={{ products, customers, invoices, settings }}
+      usage={usage}
+    />
+  );
 }
 
-function SettingsForm({ initial, onSave, reload }) {
+function formatSize(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Shows how much of the free database plan is used, and warns well before it fills up. */
+function StorageUsage({ usage }) {
+  if (!usage) return null;
+  const share = Math.min(1, usage.usedBytes / usage.limitBytes);
+  const nearlyFull = usage.usedBytes >= usage.stopBytes * 0.8;
+  return (
+    <div className="mt-4">
+      <div className="flex items-baseline justify-between text-[13px]">
+        <span className="text-muted">Database space</span>
+        <span className="text-ink">
+          {formatSize(usage.usedBytes)} of {formatSize(usage.limitBytes)}
+        </span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+        <div
+          className={`h-full rounded-full ${nearlyFull ? "bg-brand" : "bg-ink"}`}
+          style={{ width: `${Math.max(1, share * 100)}%` }}
+        />
+      </div>
+      {nearlyFull ? (
+        <p className="mt-2 text-[13px] leading-relaxed text-brand">
+          Your database is nearly full. New invoices stop saving at {formatSize(usage.stopBytes)}. Download a backup, then
+          delete old invoices to make room.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SettingsForm({ initial, onSave, reload, data, usage }) {
   const toast = useToast();
   const fileRef = useRef(null);
   const [form, setForm] = useState({
@@ -53,7 +97,7 @@ function SettingsForm({ initial, onSave, reload }) {
 
   function exportBackup() {
     try {
-      const raw = window.localStorage.getItem("honeycakes.invoice.v1") || "{}";
+      const raw = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), ...data }, null, 2);
       const blob = new Blob([raw], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -177,9 +221,10 @@ function SettingsForm({ initial, onSave, reload }) {
           <Card className="p-5 sm:p-6">
             <h2 className="font-display text-lg text-ink">Backup</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted">
-              Your data is stored in this browser. Download a backup regularly, especially before clearing browser data or
-              switching devices.
+              Your data is saved in your online database and shows on every device where you enter the passcode. Download
+              a backup now and then to keep your own copy.
             </p>
+            <StorageUsage usage={usage} />
             <Button variant="secondary" className="mt-5 w-full" onClick={exportBackup}>
               <DownloadIcon className="h-4 w-4" />
               Download backup
@@ -188,6 +233,23 @@ function SettingsForm({ initial, onSave, reload }) {
               Restore from backup
             </Button>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={handleFileChosen} />
+          </Card>
+
+          <Card className="p-5 sm:p-6">
+            <h2 className="font-display text-lg text-ink">This device</h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted">
+              Lock the app on a shared or borrowed device. The passcode will be asked again next time.
+            </p>
+            <Button
+              variant="ghost"
+              className="mt-4 w-full"
+              onClick={() => {
+                passcode.clear();
+                reload();
+              }}
+            >
+              Lock this device
+            </Button>
           </Card>
         </div>
       </div>
@@ -201,7 +263,7 @@ function SettingsForm({ initial, onSave, reload }) {
         title="Restore this backup?"
         message={
           pendingImport
-            ? `"${pendingImport.name}" contains ${pendingImport.count} invoice${pendingImport.count === 1 ? "" : "s"}. This replaces all current invoices, customers and products on this device.`
+            ? `"${pendingImport.name}" contains ${pendingImport.count} invoice${pendingImport.count === 1 ? "" : "s"}. This replaces all saved invoices, customers and products, on every device.`
             : ""
         }
       />

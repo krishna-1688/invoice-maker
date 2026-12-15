@@ -1,4 +1,4 @@
-import { Component, useEffect } from "react";
+import { Component, useEffect, useState } from "react";
 import { Routes, Route, useLocation, Link } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
 import { Button } from "./components/ui/Button";
@@ -12,6 +12,8 @@ import Products from "./pages/Products";
 import Customers from "./pages/Customers";
 import Settings from "./pages/Settings";
 import { useStore } from "./store/StoreContext";
+import { Input } from "./components/ui/Field";
+import { passcode } from "./lib/storage";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -37,14 +39,18 @@ function NotFound() {
   );
 }
 
-/** Shown when local data cannot be loaded at all. */
-function DataError({ onRetry }) {
+/** Shown when the data cannot be loaded at all. */
+function DataError({ error, onRetry }) {
+  const description =
+    error?.code === "not_configured"
+      ? error.message
+      : error?.message || "Check your internet connection, then try again.";
   return (
     <Card className="mx-auto mt-16 max-w-md">
       <EmptyState
         icon={AlertIcon}
         title="We could not load your data"
-        description="Your browser may be blocking local storage. Check your privacy settings, then try again."
+        description={description}
         action={
           <Button variant="brand" onClick={onRetry}>
             Try again
@@ -55,16 +61,59 @@ function DataError({ onRetry }) {
   );
 }
 
+/** Asks for the shop passcode the first time the app opens on a device. */
+function PasscodeGate({ onSubmit }) {
+  const hadPasscode = Boolean(passcode.get());
+  const [value, setValue] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!value.trim()) return;
+    setSubmitting(true);
+    passcode.set(value.trim());
+    await onSubmit();
+    setSubmitting(false);
+  }
+
+  return (
+    <Card className="mx-auto mt-16 max-w-md p-6 sm:p-8">
+      <h1 className="font-display text-2xl text-ink">Enter your shop passcode</h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
+        Your invoices are saved online. Enter the passcode once on this device to open them.
+      </p>
+      <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+        <Input
+          label="Passcode"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          value={value}
+          error={hadPasscode ? "That passcode didn't work. Please try again." : undefined}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button type="submit" variant="brand" className="w-full" loading={submitting}>
+          Open
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
 export default function App() {
-  const { status, reload } = useStore();
+  const { status, error, reload } = useStore();
 
   return (
     <>
       <ScrollToTop />
       <RootErrorBoundary>
-        {status === "error" ? (
+        {status === "error" && error?.code === "passcode" ? (
           <div className="min-h-dvh bg-canvas px-4 py-10">
-            <DataError onRetry={reload} />
+            <PasscodeGate onSubmit={reload} />
+          </div>
+        ) : status === "error" ? (
+          <div className="min-h-dvh bg-canvas px-4 py-10">
+            <DataError error={error} onRetry={reload} />
           </div>
         ) : (
           <Routes>

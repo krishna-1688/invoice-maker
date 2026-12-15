@@ -17,6 +17,7 @@ export function StoreProvider({ children }) {
     customers: [],
     invoices: [],
     settings: null,
+    storage: null, // { usedBytes, limitBytes, stopBytes } from the database
   });
 
   const load = useCallback(async () => {
@@ -30,6 +31,7 @@ export function StoreProvider({ children }) {
         customers: db.customers,
         invoices: db.invoices,
         settings: db.settings,
+        storage: db.storage,
       });
     } catch (error) {
       setState((prev) => ({ ...prev, status: "error", error }));
